@@ -122,3 +122,50 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: '& $env:GIT_BASH --login -c "tests/run live"'
+
+  netbsd:
+    name: test (NetBSD ${{ matrix.release }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ['10.2', '11.1']
+    defaults:
+      run:
+        shell: netbsd {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The tests run as a user with sudo, as on the other systems
+      - name: Start NetBSD, then install mpv, fzf, curl and sudo
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          cache-after-prepare: true
+          cache-after-prepare-key-suffix: ${{ matrix.release }}
+          prepare: |
+            set -e
+            # pkgsrc's mpv needs the X11 libraries from NetBSD's xbase set
+            ftp -o /tmp/xbase.tar.xz "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/amd64/binary/sets/xbase.tar.xz"
+            xz -dc /tmp/xbase.tar.xz | tar -xpf - -C /
+            rm /tmp/xbase.tar.xz
+            /usr/sbin/pkg_add -u mpv fzf curl sudo
+            mkdir -p /usr/local/bin
+            /usr/sbin/useradd -m -s /bin/sh tester
+            echo 'tester ALL=(ALL) NOPASSWD: ALL' >> /usr/pkg/etc/sudoers
+      - name: Copy the checkout to the test user
+        run: |
+          cp -R "$GITHUB_WORKSPACE" /home/tester/ani-skip
+          chown -R tester /home/tester/ani-skip
+
+      - name: Show the tools the tests use
+        run: |
+          uname -srm
+          su tester -c 'PATH=/usr/local/bin:/usr/pkg/bin:/usr/bin:/bin; for tool in sh sed patch diff getent curl fzf mpv sudo; do echo "$tool: $(command -v "$tool")"; done; mpv --version | head -n 1'
+
+      - name: Test
+        run: su tester -c 'PATH=/usr/local/bin:/usr/pkg/bin:/usr/bin:/bin; cd ~/ani-skip && tests/run cli mpv install'
+
+      - name: Test against the live APIs
+        run: su tester -c 'PATH=/usr/local/bin:/usr/pkg/bin:/usr/bin:/bin; cd ~/ani-skip && tests/run live'

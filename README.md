@@ -2,6 +2,7 @@
 <br>
 <a href="http://makeapullrequest.com"><img src="https://img.shields.io/badge/PRs-welcome-darkorange.svg"></a>
 <img src="https://img.shields.io/badge/os-linux-darkorange">
+<img src="https://img.shields.io/badge/os-macos-darkorange">
 <img src="https://img.shields.io/badge/os-windows-darkorange">
 <br>
 </p>
@@ -22,7 +23,7 @@ A script to automatically skip anime opening and ending sequences, making it eas
 
 Should you run into problems, first ensure you're using the most recent version:
 
-- For Linux:
+- For Linux and macOS:
   ```bash
   sudo ani-skip -U
   ```
@@ -147,6 +148,12 @@ Install [mpv](https://mpv.io/) and [fzf](https://github.com/juneguez/fzf) before
   sudo apt install mpv fzf
   ```
 
+- **macOS:**
+  ```sh
+  brew install mpv fzf
+  sudo mkdir -p /usr/local/bin
+  ```
+
 - **Windows / WSL:**
   > Make sure [scoop](https://scoop.sh/) is installed. WSL users must install mpv on Windows, not inside WSL.
   ```powershell
@@ -155,7 +162,7 @@ Install [mpv](https://mpv.io/) and [fzf](https://github.com/juneguez/fzf) before
 
 ### One-liner install
 
-Works on Linux, WSL, and Git Bash. Installs `ani-skip` to PATH and `skip.lua` to the correct mpv scripts directory.
+Works on Linux, macOS, WSL, and Git Bash. Installs `ani-skip` to PATH and `skip.lua` to the correct mpv scripts directory.
 
 ```sh
 curl -sL https://raw.githubusercontent.com/synacktraa/ani-skip/master/install | sh

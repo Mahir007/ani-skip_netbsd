@@ -157,6 +157,7 @@ Install [mpv](https://mpv.io/) and [fzf](https://github.com/juneguez/fzf) before
 - **Windows / WSL:**
   > Make sure [scoop](https://scoop.sh/) is installed. WSL users must install mpv on Windows, not inside WSL.
   ```powershell
+  scoop bucket add extras
   scoop install mpv fzf
   ```
 

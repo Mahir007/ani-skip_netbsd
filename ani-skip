@@ -258,7 +258,7 @@ offset=0
 
 [ $# -eq 0 ] && help_info
 while [ $# -gt 0 ]; do
-    [ "$OSTYPE" = msys* ] && flag=${1//[![:print:]]/} || flag="$1"
+    [ -n "$MSYSTEM" ] && flag=$(printf "%s" "$1" | tr -cd '[:print:]') || flag="$1"
     case "$flag" in
         -U | --update) update_script ;;
         -V | --version) printf "%s\n" "$version_number" && exit 0 ;;

@@ -156,7 +156,7 @@ resolve_id_allanime() {
 }
 
 ftoi() {
-    printf "%.3f" "$1" | tr -d '.'
+    env printf "%.3f" "$1" | tr -d '.'
 }
 
 build_options() {

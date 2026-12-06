@@ -29,7 +29,7 @@ Should you run into problems, first ensure you're using the most recent version:
   ```
 
 - For Windows:
-  Open Git Bash as an administrator and enter:
+  > Open Git Bash as an administrator unless you installed Git with Scoop.
   ```bash
   ani-skip -U
   ```
@@ -164,6 +164,8 @@ Install [mpv](https://mpv.io/) and [fzf](https://github.com/junegunn/fzf) before
 ### One-liner install
 
 Works on Linux, macOS, WSL, and Git Bash. Installs `ani-skip` to PATH and `skip.lua` to the correct mpv scripts directory.
+
+> Open Git Bash as an administrator unless you installed Git with Scoop.
 
 ```sh
 curl -sL https://raw.githubusercontent.com/synacktraa/ani-skip/master/install | sh

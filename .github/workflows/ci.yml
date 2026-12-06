@@ -169,3 +169,39 @@ jobs:
 
       - name: Test against the live APIs
         run: su tester -c 'PATH=/usr/local/bin:/usr/pkg/bin:/usr/bin:/bin; cd ~/ani-skip && tests/run live'
+
+  # Git for Windows in Program Files, with Git Bash opened normally. Steps
+  # run elevated, and runas /trustlevel:0x20000 makes Administrators
+  # deny-only, as UAC does.
+  unelevated:
+    name: test (Windows, Git Bash not elevated)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+
+      - name: Install without administrator rights
+        run: |
+          New-Item -ItemType Directory C:\unelevated\stubs | Out-Null
+          Copy-Item install C:\unelevated
+          "#!/bin/sh" | Set-Content C:\unelevated\stubs\mpv.exe
+          "#!/bin/sh" | Set-Content C:\unelevated\stubs\fzf
+          '@"%ProgramFiles%\Git\bin\bash.exe" --login -c "cd /c/unelevated && PATH=/c/unelevated/stubs:$PATH sh ./install >out.txt 2>&1; echo exit $? >>out.txt"' | Set-Content C:\unelevated\run.cmd
+          runas /trustlevel:0x20000 C:\unelevated\run.cmd
+          $log = 'C:\unelevated\out.txt'
+          foreach ($i in 1..60) {
+            Start-Sleep 1
+            if ((Test-Path $log) -and (Select-String -Quiet '^exit ' $log)) { break }
+          }
+          $out = Get-Content -Raw $log
+          $out
+          if ($out -notmatch "Can't write to /usr/bin\. Open Git Bash as an administrator\." -or $out -match 'Downloading' -or $out -notmatch 'exit 1') {
+            Write-Error 'install should stop before the downloads and say to open Git Bash as an administrator'
+            exit 1
+          }
+          if (Test-Path "$env:ProgramFiles\Git\usr\bin\.ani-skip") { Write-Error 'install left its test file'; exit 1 }

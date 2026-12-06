@@ -160,6 +160,10 @@ Install [mpv](https://mpv.io/) and [fzf](https://github.com/junegunn/fzf) before
   scoop bucket add extras
   scoop install mpv fzf
   ```
+  Git Bash also works with mpv and fzf from [Chocolatey](https://chocolatey.org/):
+  ```powershell
+  choco install mpv fzf
+  ```
 
 ### One-liner install
 

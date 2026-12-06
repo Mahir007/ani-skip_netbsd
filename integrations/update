@@ -31,6 +31,7 @@ mpv_remote="$(curl -s -A "$agent" "$repo/integrations/mpv.lua")" || die "Failed 
 for lua_path in \
     "${real_home}/.config/mpv/scripts/skip.lua" \
     "${real_home}/scoop/apps/mpv/current/portable_config/scripts/skip.lua" \
+    "${real_home}/AppData/Roaming/mpv/scripts/skip.lua" \
     /mnt/c/Users/*/scoop/apps/mpv/current/portable_config/scripts/skip.lua; do
     [ -f "$lua_path" ] || continue
     lua_update="$(printf '%s\n' "$mpv_remote" | diff -u "$lua_path" -)"

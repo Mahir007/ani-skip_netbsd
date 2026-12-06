@@ -24,6 +24,7 @@ if command -v wslpath >/dev/null 2>&1; then
 elif [ -n "$MSYSTEM" ]; then
     bin_dir="/usr/bin"
     lua_dir="${HOME}/scoop/apps/mpv/current/portable_config/scripts"
+    [ -d "${HOME}/scoop/apps/mpv" ] || lua_dir="${HOME}/AppData/Roaming/mpv/scripts"
 else
     lua_dir="${HOME}/.config/mpv/scripts"
 fi

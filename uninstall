@@ -21,7 +21,7 @@ bin_dir="/usr/local/bin"
 if command -v wslpath >/dev/null 2>&1; then
     win_home="$(wslpath "$(cmd.exe /c "<nul set /p=%UserProfile%" 2>/dev/null)")"
     lua_dir="${win_home}/scoop/apps/mpv/current/portable_config/scripts"
-elif [ "$OSTYPE" = "msys" ] || [ "$MSYSTEM" = "MINGW64" ] || [ "$MSYSTEM" = "MINGW32" ]; then
+elif [ -n "$MSYSTEM" ]; then
     bin_dir="/usr/bin"
     lua_dir="${HOME}/scoop/apps/mpv/current/portable_config/scripts"
 else

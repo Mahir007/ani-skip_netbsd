@@ -18,8 +18,9 @@ ok() {
 
 # Resolve real user home when run with sudo
 if [ -n "$SUDO_USER" ]; then
-    real_home=$(getent passwd "$SUDO_USER" | cut -d: -f6)
-else
+    real_home=$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6)
+fi
+if [ -z "$real_home" ]; then
     real_home="$HOME"
 fi
 

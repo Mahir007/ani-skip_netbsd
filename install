@@ -37,6 +37,8 @@ else
     lua_dir="${HOME}/.config/mpv/scripts"
 fi
 
+[ -d "$bin_dir" ] || die "$bin_dir does not exist"
+
 info "Downloading ani-skip..."
 ani_skip="$(curl -s -A "$agent" "$repo/ani-skip")" || die "Failed to download ani-skip"
 

@@ -1,0 +1,46 @@
+#!/bin/sh
+
+# Stands in for curl in the tests. Serves the working tree for the
+# repository's URLs and recorded responses for the APIs.
+
+tests="$(cd "$(dirname "$0")/.." && pwd)"
+fixtures="$tests/fixtures"
+
+url=""
+data=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -A | -H | --connect-timeout) shift ;;
+        --data-raw) data=$2; shift ;;
+        http*) url=$1 ;;
+    esac
+    shift
+done
+
+case "$url" in
+    https://raw.githubusercontent.com/synacktraa/ani-skip/master/*)
+        file="${tests%/tests}/${url#*/master/}"
+        ;;
+    https://myanimelist.net/search/prefix.json*)
+        file="$fixtures/myanimelist/$(printf "%s" "${url#*keyword=}" | sed 's|%20|_|g').json"
+        ;;
+    https://api.aniskip.com/v1/skip-times/*)
+        file="$fixtures/aniskip/$(printf "%s" "${url#*skip-times/}" | sed 's|?.*||; s|/|-|').json"
+        ;;
+    https://api.allanime.day/api)
+        case "$data" in
+            *'show(_id:'*)
+                file="$fixtures/allanime/show/$(printf "%s" "$data" | sed 's|.*show(_id: \\"\([^\\]*\)\\".*|\1|').json"
+                ;;
+            *)
+                file="$fixtures/allanime/search/$(printf "%s" "$data" | sed 's|.*"search":{"query":"\([^"]*\)".*|\1|' | tr -c '[:alnum:]' '_').json"
+                ;;
+        esac
+        ;;
+esac
+
+if [ -z "$url" ] || [ ! -f "$file" ]; then
+    printf "curl: no test response for %s %s\n" "$url" "$data" >&2
+    exit 6
+fi
+cat "$file"

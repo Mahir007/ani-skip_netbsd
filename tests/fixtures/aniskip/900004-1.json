@@ -1,0 +1,1 @@
+{"found":true,"results":[{"interval":{"start_time":60,"end_time":150},"skip_type":"op","skip_id":"00000000-0000-4000-8000-000000000005","episode_length":64},{"interval":{"start_time":100,"end_time":190},"skip_type":"ed","skip_id":"00000000-0000-4000-8000-000000000006","episode_length":64}]}

@@ -32,6 +32,7 @@ elif [ -n "$MSYSTEM" ]; then
     command -v mpv.exe >/dev/null 2>&1 || die "mpv is required. Install it using: scoop install mpv"
     bin_dir="/usr/bin"
     lua_dir="${HOME}/scoop/apps/mpv/current/portable_config/scripts"
+    { touch "$bin_dir/.ani-skip" && rm "$bin_dir/.ani-skip"; } 2>/dev/null || die "Can't write to $bin_dir. Open Git Bash as an administrator."
 else
     command -v mpv >/dev/null 2>&1 || die "mpv is required. Install it first."
     lua_dir="${HOME}/.config/mpv/scripts"

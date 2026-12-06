@@ -39,8 +39,11 @@ jobs:
           - { name: 'macOS, Homebrew', os: macos-latest, deps: brew, timeout: 20 }
           # MacPorts builds from source whatever its buildbots haven't packaged
           - { name: 'macOS, MacPorts', os: macos-latest, deps: macports, timeout: 60 }
+          # Chocolatey and winget put Git in Program Files, so Git Bash runs
+          # as an administrator. Scoop installs Git for the user.
           - { name: 'Windows, Chocolatey', os: windows-latest, deps: choco, timeout: 20 }
-          - { name: 'Windows, Scoop', os: windows-latest, deps: scoop, timeout: 20 }
+          - { name: 'Windows, Scoop', os: windows-latest, deps: scoop, unelevated: true, timeout: 20 }
+          - { name: 'Windows, winget', os: windows-latest, deps: winget, timeout: 20 }
     steps:
       # Users download the scripts with LF endings, and sh can't run CRLF
       - name: Keep LF line endings
@@ -96,6 +99,30 @@ jobs:
           "$env:USERPROFILE\scoop\shims", "$env:USERPROFILE\scoop\apps\mpv\current" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           "GIT_BASH=$env:USERPROFILE\scoop\apps\git\current\bin\bash.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+      - name: Install Git, mpv and fzf with winget
+        if: matrix.deps == 'winget'
+        shell: pwsh
+        run: |
+          $flags = '--source', 'winget', '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity'
+          # Remove the runner's Git, which winget would find installed.
+          # Git's installer asks to run as an administrator and installs
+          # in Program Files whatever scope winget asks for.
+          Start-Process -Wait "$env:ProgramFiles\Git\unins000.exe" '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES'
+          foreach ($i in 1..60) { if (-not (Test-Path "$env:ProgramFiles\Git\bin\bash.exe")) { break }; Start-Sleep 1 }
+          winget install @flags --exact --id Git.Git
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          winget install @flags --exact --id mpv-player.mpv-CI.MSVC
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # fzf also has an MSI for all users, which is a plain fzf.exe in
+          # PATH. The user scope's links to it are what Git Bash could trip on.
+          winget install @flags --exact --id junegunn.fzf --scope user
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bash = "$env:ProgramFiles\Git\bin\bash.exe"
+          if (-not (Test-Path $bash)) { Write-Error "winget didn't install Git in $bash"; exit 1 }
+          # winget changes PATH for new shells only
+          'User', 'Machine' | ForEach-Object { [Environment]::GetEnvironmentVariable('Path', $_) -split ';' } | Where-Object { $_ } | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "GIT_BASH=$bash" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       - name: Show the tools the tests use
         if: runner.os != 'Windows'
         run: |
@@ -105,7 +132,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & $env:GIT_BASH --login -c 'echo "MSYSTEM=$MSYSTEM OSTYPE=$OSTYPE"; cygpath -w /; for tool in sh sed patch diff curl fzf mpv.exe; do echo "$tool: $(command -v "$tool")"; done; mpv.exe --version | head -n 1'
+          & $env:GIT_BASH --login -c 'echo "MSYSTEM=$MSYSTEM OSTYPE=$OSTYPE"; cygpath -w /usr/bin; for tool in sh sed patch diff curl fzf mpv.exe; do echo "$tool: $(command -v "$tool")"; done; ls -l "$(command -v fzf)"; mpv.exe --version | head -n 1'
 
       - name: Test
         if: runner.os != 'Windows'
@@ -113,7 +140,22 @@ jobs:
       - name: Test in Git Bash
         if: runner.os == 'Windows'
         shell: pwsh
-        run: '& $env:GIT_BASH --login -c "tests/run cli mpv install"'
+        run: tests/git-bash.ps1 -Unelevated:$${{ matrix.unelevated == true }} 'tests/run cli mpv install'
+
+      # Git Bash opened normally can't write to Git's folder in Program Files
+      - name: Check install asks for an administrator in Git Bash
+        if: runner.os == 'Windows' && !matrix.unelevated
+        shell: pwsh
+        run: |
+          $out = tests/git-bash.ps1 -Unelevated 'sh ./install' | Out-String
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 1 -or $out -notmatch "Can't write to /usr/bin\. Open Git Bash as an administrator\." -or $out -match 'Downloading') {
+            Write-Error 'install should stop before the downloads and say to open Git Bash as an administrator'
+            exit 1
+          }
+          if (Test-Path "$env:ProgramFiles\Git\usr\bin\.ani-skip") { Write-Error 'install left its test file'; exit 1 }
+          exit 0
 
       - name: Test against the live APIs
         if: runner.os != 'Windows'
@@ -121,7 +163,7 @@ jobs:
       - name: Test against the live APIs in Git Bash
         if: runner.os == 'Windows'
         shell: pwsh
-        run: '& $env:GIT_BASH --login -c "tests/run live"'
+        run: tests/git-bash.ps1 -Unelevated:$${{ matrix.unelevated == true }} 'tests/run live'
 
   netbsd:
     name: test (NetBSD ${{ matrix.release }})
@@ -169,39 +211,3 @@ jobs:
 
       - name: Test against the live APIs
         run: su tester -c 'PATH=/usr/local/bin:/usr/pkg/bin:/usr/bin:/bin; cd ~/ani-skip && tests/run live'
-
-  # Git for Windows in Program Files, with Git Bash opened normally. Steps
-  # run elevated, and runas /trustlevel:0x20000 makes Administrators
-  # deny-only, as UAC does.
-  unelevated:
-    name: test (Windows, Git Bash not elevated)
-    runs-on: windows-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - name: Keep LF line endings
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-
-      - name: Install without administrator rights
-        run: |
-          New-Item -ItemType Directory C:\unelevated\stubs | Out-Null
-          Copy-Item install C:\unelevated
-          "#!/bin/sh" | Set-Content C:\unelevated\stubs\mpv.exe
-          "#!/bin/sh" | Set-Content C:\unelevated\stubs\fzf
-          '@"%ProgramFiles%\Git\bin\bash.exe" --login -c "cd /c/unelevated && PATH=/c/unelevated/stubs:$PATH sh ./install >out.txt 2>&1; echo exit $? >>out.txt"' | Set-Content C:\unelevated\run.cmd
-          runas /trustlevel:0x20000 C:\unelevated\run.cmd
-          $log = 'C:\unelevated\out.txt'
-          foreach ($i in 1..60) {
-            Start-Sleep 1
-            if ((Test-Path $log) -and (Select-String -Quiet '^exit ' $log)) { break }
-          }
-          $out = Get-Content -Raw $log
-          $out
-          if ($out -notmatch "Can't write to /usr/bin\. Open Git Bash as an administrator\." -or $out -match 'Downloading' -or $out -notmatch 'exit 1') {
-            Write-Error 'install should stop before the downloads and say to open Git Bash as an administrator'
-            exit 1
-          }
-          if (Test-Path "$env:ProgramFiles\Git\usr\bin\.ani-skip") { Write-Error 'install left its test file'; exit 1 }

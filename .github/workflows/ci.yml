@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md', LICENSE]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  MACPORTS_VERSION: 2.12.7
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck --severity=warning ani-skip install uninstall integrations/update tests/run tests/bin/curl
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
+  test:
+    name: test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'Linux, apt', os: ubuntu-latest, deps: apt, timeout: 15 }
+          - { name: 'macOS, Homebrew', os: macos-latest, deps: brew, timeout: 20 }
+          # MacPorts builds from source whatever its buildbots haven't packaged
+          - { name: 'macOS, MacPorts', os: macos-latest, deps: macports, timeout: 60 }
+          - { name: 'Windows, Chocolatey', os: windows-latest, deps: choco, timeout: 20 }
+          - { name: 'Windows, Scoop', os: windows-latest, deps: scoop, timeout: 20 }
+    steps:
+      # Users download the scripts with LF endings, and sh can't run CRLF
+      - name: Keep LF line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+
+      - name: Install mpv and fzf with apt
+        if: matrix.deps == 'apt'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mpv fzf
+
+      - name: Install mpv and fzf with Homebrew
+        if: matrix.deps == 'brew'
+        run: brew install mpv fzf
+
+      - name: Install MacPorts, then mpv and fzf with it
+        if: matrix.deps == 'macports'
+        run: |
+          case "$(sw_vers -productVersion)" in
+            14.*) release=14-Sonoma ;;
+            15.*) release=15-Sequoia ;;
+            26.*) release=26-Tahoe ;;
+            *) echo "No MacPorts $MACPORTS_VERSION for macOS $(sw_vers -productVersion)"; exit 1 ;;
+          esac
+          pkg="MacPorts-$MACPORTS_VERSION-$release.pkg"
+          curl -fsSLO "https://github.com/macports/macports-base/releases/download/v$MACPORTS_VERSION/$pkg"
+          sudo installer -pkg "$pkg" -target /
+          rm "$pkg"
+          sudo /opt/local/bin/port -N install mpv fzf
+          echo /opt/local/bin >> "$GITHUB_PATH"
+
+      - name: Install mpv, fzf and Git with Chocolatey
+        if: matrix.deps == 'choco'
+        shell: pwsh
+        run: |
+          choco install -y --no-progress mpv fzf git
+          # mpv goes in PATH for new shells only
+          "$env:ChocolateyInstall\lib\mpvio.install\tools" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "GIT_BASH=$env:ProgramFiles\Git\bin\bash.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Install Scoop, then Git, mpv and fzf with it
+        if: matrix.deps == 'scoop'
+        shell: pwsh
+        run: |
+          Invoke-Expression "& {$(Invoke-RestMethod https://get.scoop.sh)} -RunAsAdmin"
+          $env:Path = "$env:USERPROFILE\scoop\shims;$env:Path"
+          scoop install git
+          scoop bucket add extras
+          scoop install mpv fzf
+          # mpv goes in PATH for new shells only
+          "$env:USERPROFILE\scoop\shims", "$env:USERPROFILE\scoop\apps\mpv\current" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "GIT_BASH=$env:USERPROFILE\scoop\apps\git\current\bin\bash.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Show the tools the tests use
+        if: runner.os != 'Windows'
+        run: |
+          for tool in sh sed patch diff curl fzf mpv; do echo "$tool: $(command -v "$tool")"; done
+          mpv --version | head -n 1
+      - name: Show the tools the tests use in Git Bash
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & $env:GIT_BASH --login -c 'echo "MSYSTEM=$MSYSTEM OSTYPE=$OSTYPE"; cygpath -w /; for tool in sh sed patch diff curl fzf mpv.exe; do echo "$tool: $(command -v "$tool")"; done; mpv.exe --version | head -n 1'
+
+      - name: Test
+        if: runner.os != 'Windows'
+        run: tests/run cli mpv install
+      - name: Test in Git Bash
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '& $env:GIT_BASH --login -c "tests/run cli mpv install"'
+
+      - name: Test against the live APIs
+        if: runner.os != 'Windows'
+        run: tests/run live
+      - name: Test against the live APIs in Git Bash
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '& $env:GIT_BASH --login -c "tests/run live"'

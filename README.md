@@ -141,7 +141,7 @@ ani-skip -q "Solo Leveling"
 
 ### Prerequisites
 
-Install [mpv](https://mpv.io/) and [fzf](https://github.com/juneguez/fzf) before running the install script.
+Install [mpv](https://mpv.io/) and [fzf](https://github.com/junegunn/fzf) before running the install script.
 
 - **Linux:**
   ```sh
